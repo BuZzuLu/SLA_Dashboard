@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SLA Dashboard — Inbound</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  :root {
+    --bg: #ffffff;
+    --bg2: #f5f4ef;
+    --bg3: #eeede8;
+    --border: #d3d1c7;
+    --border2: #b4b2a9;
+    --text: #2c2c2a;
+    --text2: #5f5e5a;
+    --text3: #888780;
+    --radius: 10px;
+    --radius-sm: 6px;
+    --blue: #185FA5;
+    --green: #0F6E56;
+    --amber: #BA7517;
+    --red: #A32D2D;
+    --gray: #5F5E5A;
+    --blue-bg: #E6F1FB; --blue-txt: #0C447C;
+    --green-bg: #EAF3DE; --green-txt: #27500A;
+    --amber-bg: #FAEEDA; --amber-txt: #633806;
+    --red-bg: #FCEBEB; --red-txt: #791F1F;
+    --high-bg: rgba(15,110,86,.13); --high-txt: #085041;
+    --mid-bg: rgba(186,117,23,.13); --mid-txt: #633806;
+    --low-bg: rgba(163,45,45,.13); --low-txt: #791F1F;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f0efe9; color: var(--text); font-size: 13px; }
+
+  /* HEADER */
+  .header { background: var(--bg); border-bottom: 1px solid var(--border); padding: 0 2rem; display: flex; align-items: center; justify-content: space-between; height: 56px; position: sticky; top: 0; z-index: 100; }
+  .header-left { display: flex; align-items: center; gap: 12px; }
+  .logo { width: 32px; height: 32px; background: var(--blue); border-radius: 8px; display: flex; align-items: center; justify-content: center; }
+  .logo svg { width: 18px; height: 18px; fill: #fff; }
+  .header h1 { font-size: 15px; font-weight: 600; color: var(--text); }
+  .header-sub { font-size: 12px; color: var(--text3); margin-top: 1px; }
+  .last-update { font-size: 11px; color: var(--text3); background: var(--bg2); padding: 4px 10px; border-radius: 20px; border: 1px solid var(--border); }
+
+  /* LAYOUT */
+  .page { max-width: 1400px; margin: 0 auto; padding: 1.5rem 2rem; }
+  .section { background: var(--bg); border-radius: var(--radius); border: 1px solid var(--border); padding: 1.25rem 1.5rem; margin-bottom: 1.25rem; }
+  .section-title { font-size: 11px; font-weight: 600; color: var(--text2); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 1rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+
+  /* KPI */
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 1.25rem; }
+  .kpi { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem 1.25rem; }
+  .kpi-label { font-size: 11px; color: var(--text3); margin-bottom: 5px; }
+  .kpi-value { font-size: 24px; font-weight: 600; color: var(--text); line-height: 1; }
+  .kpi-sub { font-size: 11px; color: var(--text3); margin-top: 4px; }
+
+  /* CHART */
+  .chart-container { position: relative; width: 100%; height: 240px; }
+
+  /* CONTROLS */
+  .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .tg-group { display: flex; }
+  .tg { padding: 5px 13px; font-size: 11px; font-weight: 500; cursor: pointer; border: 1px solid var(--border); background: var(--bg); color: var(--text2); transition: all .15s; white-space: nowrap; }
+  .tg:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+  .tg:last-child { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+  .tg:not(:first-child) { border-left: none; }
+  .tg.on { background: var(--text); color: #fff; border-color: var(--text); }
+  .tg.ot.on { background: var(--blue-bg); color: var(--blue-txt); border-color: var(--blue); }
+  .tg.lt.on { background: var(--red-bg); color: var(--red-txt); border-color: var(--red); }
+  .tg.er.on { background: var(--green-bg); color: var(--green-txt); border-color: var(--green); }
+  .tg.al.on { background: var(--bg3); color: var(--text); border-color: var(--border2); }
+
+  /* BADGE */
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 10px; font-weight: 600; margin-left: 6px; }
+  .b-ot { background: var(--blue-bg); color: var(--blue-txt); }
+  .b-lt { background: var(--red-bg); color: var(--red-txt); }
+  .b-er { background: var(--green-bg); color: var(--green-txt); }
+  .b-al { background: var(--bg3); color: var(--text2); }
+
+  /* LEGEND */
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+  .leg { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text2); }
+  .leg-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+
+  /* TABLE */
+  .tbl-wrap { overflow-x: auto; border-radius: var(--radius-sm); border: 1px solid var(--border); margin-top: 10px; }
+  table { border-collapse: collapse; font-size: 11px; min-width: 100%; width: max-content; }
+  thead th { padding: 7px 10px; text-align: center; font-weight: 600; color: var(--text2); border-bottom: 1px solid var(--border); white-space: nowrap; min-width: 74px; background: var(--bg); position: sticky; top: 0; z-index: 2; }
+  thead th.sticky { text-align: left; min-width: 140px; position: sticky; left: 0; background: var(--bg); z-index: 3; border-right: 1px solid var(--border); }
+  thead th.tot { background: var(--bg2); font-weight: 700; color: var(--text); }
+  .sec-row td { background: var(--bg2); font-size: 10px; font-weight: 700; color: var(--text2); padding: 4px 10px; text-transform: uppercase; letter-spacing: .05em; border-bottom: 1px solid var(--border); border-top: 1px solid var(--border2); }
+  .sec-row td.sticky { position: sticky; left: 0; z-index: 2; border-right: 1px solid var(--border); background: var(--bg2); }
+  tbody td { padding: 5px 10px; text-align: center; border-bottom: 1px solid var(--border); color: var(--text); white-space: nowrap; }
+  tbody td.sticky { text-align: left; position: sticky; left: 0; background: var(--bg); z-index: 1; border-right: 1px solid var(--border); padding-left: 14px; font-weight: 600; }
+  tbody td.tot { font-weight: 600; background: var(--bg2) !important; }
+  tr.grand td { font-weight: 700; background: var(--bg2) !important; border-top: 1px solid var(--border2); }
+  tr.grand td.sticky { background: var(--bg2) !important; }
+  tr:hover:not(.grand):not(.sec-row) td { background: #f8f7f2 !important; }
+  tr:hover:not(.grand):not(.sec-row) td.sticky { background: #f8f7f2 !important; }
+  .dash { color: var(--border2); }
+  .cumul-tag { font-size: 9px; color: var(--text3); display: block; line-height: 1.3; margin-top: 1px; font-weight: 400; }
+
+  /* DIVIDER */
+  .divider { border: none; border-top: 1px solid var(--border); margin: 1.5rem 0; }
+
+  /* NOTE */
+  .note { font-size: 11px; color: var(--text3); background: var(--bg2); padding: 6px 12px; border-radius: var(--radius-sm); display: inline-block; margin-bottom: 10px; }
+
+  /* CSV CONFIG */
+  .csv-bar { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: .85rem 1.25rem; margin-bottom: 1.25rem; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .csv-bar label { font-size: 11px; font-weight: 600; color: var(--text2); white-space: nowrap; }
+  .csv-bar input { flex: 1; min-width: 300px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 12px; color: var(--text); background: var(--bg2); }
+  .csv-bar input:focus { outline: none; border-color: var(--blue); background: var(--bg); }
+  .load-btn { padding: 6px 16px; font-size: 12px; font-weight: 600; cursor: pointer; border: 1px solid var(--blue); border-radius: var(--radius-sm); background: var(--blue); color: #fff; white-space: nowrap; }
+  .load-btn:hover { background: var(--blue-txt); }
+  .status { font-size: 11px; color: var(--text3); }
+  .status.ok { color: var(--green); }
+  .status.err { color: var(--red); }
+
+  @media (max-width: 768px) {
+    .page { padding: 1rem; }
+    .header { padding: 0 1rem; }
+    .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<header class="header">
+  <div class="header-left">
+    <div class="logo">
+      <svg viewBox="0 0 20 20"><path d="M3 4h14v2H3V4zm0 5h14v2H3V9zm0 5h9v2H3v-2z"/></svg>
+    </div>
+    <div>
+      <div class="header h1" style="font-size:15px;font-weight:600">SLA Dashboard — Inbound</div>
+      <div class="header-sub">Pivot Ud Date × SLA Start UD · Cantitate Scanata Wms</div>
+    </div>
+  </div>
+  <div style="display:flex;align-items:center;gap:10px">
+    <span class="last-update" id="lastUpdate">Date: 01 Apr – 23 Apr 2026</span>
+  </div>
+</header>
+
+<div class="page">
+
+  <!-- CSV LOADER -->
+  <div class="csv-bar">
+    <label>CSV Google Drive:</label>
+    <input type="text" id="csvUrl" placeholder="Lipește URL-ul public Google Drive (format: /file/d/FILE_ID/view)" />
+    <button class="load-btn" onclick="loadFromDrive()">Încarcă CSV</button>
+    <span class="status" id="csvStatus">Folosind date locale (23 Apr 2026)</span>
+  </div>
+
+  <!-- KPI -->
+  <div class="kpi-grid" id="kpiGrid"></div>
+
+  <!-- CHART -->
+  <div class="section">
+    <div class="section-title">
+      <span>Evoluție zilnică — unități totale</span>
+      <div class="legend" id="chartLegend" style="margin:0"></div>
+    </div>
+    <div class="chart-container"><canvas id="lineChart" role="img" aria-label="Evoluție SLA zilnică"></canvas></div>
+  </div>
+
+  <!-- PIVOT 1 -->
+  <div class="section">
+    <div class="section-title">
+      <div>
+        <span>Pivot 1 — Total general</span>
+        <span style="font-size:10px;font-weight:400;color:var(--text3);margin-left:8px;text-transform:none">SUM Cantitate Scanata Wms · % SLA 48h cumulativ (24h+48h)</span>
+      </div>
+      <div class="controls">
+        <div class="tg-group">
+          <div class="tg on" id="p1Both" onclick="setV(1,'both')">Ambele</div>
+          <div class="tg" id="p1Units" onclick="setV(1,'units')">Unități</div>
+          <div class="tg" id="p1Pct" onclick="setV(1,'pct')">Procente</div>
+        </div>
+      </div>
+    </div>
+    <div class="legend" id="leg1"></div>
+    <div class="tbl-wrap"><div id="pivot1"></div></div>
+  </div>
+
+  <hr class="divider">
+
+  <!-- PIVOT 2 -->
+  <div class="section">
+    <div class="section-title">
+      <div>
+        <span>Pivot 2 — Filtrat On Time</span>
+        <span class="badge b-ot" id="filterBadge">On Time</span>
+        <span style="font-size:10px;font-weight:400;color:var(--text3);margin-left:4px;text-transform:none">% SLA 48h cumulativ</span>
+      </div>
+      <div class="controls">
+        <div class="tg-group">
+          <div class="tg ot on" id="fOT" onclick="setFilter('On Time','fOT','b-ot')">On Time</div>
+          <div class="tg lt" id="fLT" onclick="setFilter('Late','fLT','b-lt')">Late</div>
+          <div class="tg er" id="fER" onclick="setFilter('Early','fER','b-er')">Early</div>
+          <div class="tg al" id="fAL" onclick="setFilter('All','fAL','b-al')">Toate</div>
+        </div>
+        <div class="tg-group">
+          <div class="tg on" id="p2Both" onclick="setV(2,'both')">Ambele</div>
+          <div class="tg" id="p2Units" onclick="setV(2,'units')">Unități</div>
+          <div class="tg" id="p2Pct" onclick="setV(2,'pct')">Procente</div>
+        </div>
+      </div>
+    </div>
+    <div class="legend" id="leg2"></div>
+    <div class="tbl-wrap"><div id="pivot2"></div></div>
+  </div>
+
+</div><!-- /page -->
+
+<script>
+// ─── DATA ────────────────────────────────────────────────────────────────────
+const DATES=["01/04/2026","02/04/2026","03/04/2026","04/04/2026","06/04/2026","07/04/2026","08/04/2026","09/04/2026","10/04/2026","11/04/2026","13/04/2026","14/04/2026","15/04/2026","16/04/2026","17/04/2026","18/04/2026","19/04/2026","20/04/2026","21/04/2026","22/04/2026","23/04/2026"];
+const SLAS=["1. SLA 24h","2. SLA 48h","3. SLA 72h","4. Peste 72h","5. Fara Put Away"];
+const MO_FULL=['','Ianuarie','Februarie','Martie','Aprilie','Mai','Iunie','Iulie','August','Septembrie','Octombrie','Noiembrie','Decembrie'];
+const MO_S=['','Ian','Feb','Mar','Apr','Mai','Iun','Iul','Aug','Sep','Oct','Nov','Dec'];
+const CLR={'1. SLA 24h':'#185FA5','2. SLA 48h':'#0F6E56','3. SLA 72h':'#BA7517','4. Peste 72h':'#A32D2D','5. Fara Put Away':'#5F5E5A'};
+const PT={high:{bg:'rgba(15,110,86,.13)',txt:'#085041'},mid:{bg:'rgba(186,117,23,.13)',txt:'#633806'},low:{bg:'rgba(163,45,45,.13)',txt:'#791F1F'},none:{bg:'transparent',txt:'#888780'}};
+const FILTER_TOTS={'On Time':85954,'Late':482522,'Early':262866,'All':831342};
+
+const PIVOT_ALL={"01/04/2026":{"1. SLA 24h":36168,"2. SLA 48h":18242,"3. SLA 72h":1877,"4. Peste 72h":8550},"02/04/2026":{"1. SLA 24h":21846,"2. SLA 48h":12390,"3. SLA 72h":8879,"4. Peste 72h":40281},"03/04/2026":{"1. SLA 24h":12017,"2. SLA 48h":7047,"3. SLA 72h":6337,"4. Peste 72h":13099,"5. Fara Put Away":0},"04/04/2026":{"1. SLA 24h":655,"2. SLA 48h":50,"4. Peste 72h":0},"06/04/2026":{"1. SLA 24h":32381,"2. SLA 48h":17573,"3. SLA 72h":6501,"4. Peste 72h":1662},"07/04/2026":{"1. SLA 24h":32401,"2. SLA 48h":25746,"3. SLA 72h":1834,"4. Peste 72h":1548,"5. Fara Put Away":10},"08/04/2026":{"1. SLA 24h":31018,"2. SLA 48h":9251,"3. SLA 72h":213,"4. Peste 72h":4330,"5. Fara Put Away":0},"09/04/2026":{"1. SLA 24h":16017,"2. SLA 48h":991,"3. SLA 72h":139,"4. Peste 72h":5524},"10/04/2026":{"1. SLA 24h":50,"4. Peste 72h":744},"11/04/2026":{"3. SLA 72h":168,"4. Peste 72h":95},"13/04/2026":{"1. SLA 24h":2907},"14/04/2026":{"1. SLA 24h":42963,"2. SLA 48h":16830,"3. SLA 72h":571,"4. Peste 72h":1467,"5. Fara Put Away":0},"15/04/2026":{"1. SLA 24h":38538,"2. SLA 48h":1432,"3. SLA 72h":812,"4. Peste 72h":1109,"5. Fara Put Away":275},"16/04/2026":{"1. SLA 24h":51739,"2. SLA 48h":3914,"3. SLA 72h":1516,"4. Peste 72h":6848,"5. Fara Put Away":250},"17/04/2026":{"1. SLA 24h":45291,"2. SLA 48h":15584,"3. SLA 72h":3392,"4. Peste 72h":2281,"5. Fara Put Away":20},"18/04/2026":{"1. SLA 24h":3168,"2. SLA 48h":1954,"3. SLA 72h":235,"4. Peste 72h":688},"19/04/2026":{"1. SLA 24h":11113,"2. SLA 48h":2856,"3. SLA 72h":1315,"4. Peste 72h":100},"20/04/2026":{"1. SLA 24h":49816,"2. SLA 48h":6473,"3. SLA 72h":941,"5. Fara Put Away":33},"21/04/2026":{"1. SLA 24h":70287,"2. SLA 48h":4321,"5. Fara Put Away":263},"22/04/2026":{"1. SLA 24h":62873,"2. SLA 48h":97,"5. Fara Put Away":1169},"23/04/2026":{"1. SLA 24h":267}};
+const PIVOT_OT={"On Time":{"01/04/2026":{"1. SLA 24h":4858,"4. Peste 72h":259,"2. SLA 48h":108},"02/04/2026":{"1. SLA 24h":3766,"2. SLA 48h":450,"4. Peste 72h":224},"03/04/2026":{"3. SLA 72h":944,"1. SLA 24h":5231,"2. SLA 48h":994,"4. Peste 72h":947},"04/04/2026":{},"06/04/2026":{"1. SLA 24h":6970,"2. SLA 48h":599,"3. SLA 72h":341,"4. Peste 72h":206},"07/04/2026":{"1. SLA 24h":6838,"4. Peste 72h":62,"2. SLA 48h":1332,"3. SLA 72h":110},"08/04/2026":{"1. SLA 24h":7285,"4. Peste 72h":208,"2. SLA 48h":510},"09/04/2026":{"2. SLA 48h":107,"1. SLA 24h":1859,"4. Peste 72h":1702,"3. SLA 72h":139},"10/04/2026":{},"11/04/2026":{},"13/04/2026":{},"14/04/2026":{"1. SLA 24h":1936,"2. SLA 48h":547,"3. SLA 72h":100},"15/04/2026":{"1. SLA 24h":4744,"2. SLA 48h":88,"3. SLA 72h":118,"4. Peste 72h":35},"16/04/2026":{"1. SLA 24h":6937,"4. Peste 72h":50,"3. SLA 72h":21,"2. SLA 48h":120},"17/04/2026":{"1. SLA 24h":5555,"3. SLA 72h":112,"2. SLA 48h":494,"4. Peste 72h":363},"18/04/2026":{},"19/04/2026":{},"20/04/2026":{"1. SLA 24h":9690,"2. SLA 48h":734},"21/04/2026":{"1. SLA 24h":2612,"2. SLA 48h":375,"5. Fara Put Away":10},"22/04/2026":{"1. SLA 24h":5197,"5. Fara Put Away":52},"23/04/2026":{"1. SLA 24h":15}},"Late":{"01/04/2026":{"1. SLA 24h":23010,"4. Peste 72h":5835,"2. SLA 48h":14028,"3. SLA 72h":751},"02/04/2026":{"1. SLA 24h":12185,"4. Peste 72h":26384,"3. SLA 72h":6138,"2. SLA 48h":8478},"03/04/2026":{"5. Fara Put Away":0,"2. SLA 48h":5528,"3. SLA 72h":3089,"4. Peste 72h":10221,"1. SLA 24h":5717},"04/04/2026":{"1. SLA 24h":655,"4. Peste 72h":0,"2. SLA 48h":50},"06/04/2026":{"1. SLA 24h":15904,"2. SLA 48h":10040,"4. Peste 72h":552,"3. SLA 72h":4647},"07/04/2026":{"4. Peste 72h":1177,"2. SLA 48h":18028,"1. SLA 24h":16657,"3. SLA 72h":1114,"5. Fara Put Away":10},"08/04/2026":{"1. SLA 24h":14995,"2. SLA 48h":6234,"4. Peste 72h":2625,"5. Fara Put Away":0,"3. SLA 72h":94},"09/04/2026":{"1. SLA 24h":11016,"4. Peste 72h":2605,"2. SLA 48h":772},"10/04/2026":{"4. Peste 72h":345,"1. SLA 24h":50},"11/04/2026":{"4. Peste 72h":65,"3. SLA 72h":168},"13/04/2026":{"1. SLA 24h":2266},"14/04/2026":{"4. Peste 72h":897,"1. SLA 24h":32566,"2. SLA 48h":11792,"3. SLA 72h":402,"5. Fara Put Away":0},"15/04/2026":{"4. Peste 72h":383,"1. SLA 24h":20377,"2. SLA 48h":747,"3. SLA 72h":484},"16/04/2026":{"1. SLA 24h":30654,"4. Peste 72h":4347,"2. SLA 48h":2544,"3. SLA 72h":1388},"17/04/2026":{"1. SLA 24h":23899,"3. SLA 72h":2114,"4. Peste 72h":1488,"2. SLA 48h":7960},"18/04/2026":{"2. SLA 48h":731,"1. SLA 24h":1159,"3. SLA 72h":80,"4. Peste 72h":165},"19/04/2026":{"1. SLA 24h":3679,"2. SLA 48h":799,"3. SLA 72h":873,"4. Peste 72h":100},"20/04/2026":{"1. SLA 24h":27127,"2. SLA 48h":4415,"3. SLA 72h":537,"5. Fara Put Away":18},"21/04/2026":{"1. SLA 24h":40437,"2. SLA 48h":2850,"5. Fara Put Away":97},"22/04/2026":{"1. SLA 24h":25242,"5. Fara Put Away":433,"2. SLA 48h":97},"23/04/2026":{"1. SLA 24h":208}},"Early":{"01/04/2026":{"1. SLA 24h":8300,"2. SLA 48h":4106,"3. SLA 72h":1126,"4. Peste 72h":2456},"02/04/2026":{"1. SLA 24h":5895,"2. SLA 48h":3462,"4. Peste 72h":13673,"3. SLA 72h":2741},"03/04/2026":{"3. SLA 72h":2304,"4. Peste 72h":1931,"1. SLA 24h":1069,"2. SLA 48h":525},"04/04/2026":{},"06/04/2026":{"2. SLA 48h":6934,"1. SLA 24h":9507,"4. Peste 72h":904,"3. SLA 72h":1513},"07/04/2026":{"1. SLA 24h":8906,"2. SLA 48h":6386,"4. Peste 72h":309,"3. SLA 72h":610},"08/04/2026":{"1. SLA 24h":8738,"4. Peste 72h":1497,"3. SLA 72h":119,"2. SLA 48h":2507,"5. Fara Put Away":0},"09/04/2026":{"2. SLA 48h":112,"4. Peste 72h":1217,"1. SLA 24h":3142},"10/04/2026":{"4. Peste 72h":399},"11/04/2026":{"4. Peste 72h":30},"13/04/2026":{"1. SLA 24h":641},"14/04/2026":{"1. SLA 24h":8461,"3. SLA 72h":69,"2. SLA 48h":4491,"4. Peste 72h":570},"15/04/2026":{"5. Fara Put Away":275,"1. SLA 24h":13417,"2. SLA 48h":597,"4. Peste 72h":691,"3. SLA 72h":210},"16/04/2026":{"1. SLA 24h":14148,"4. Peste 72h":2451,"5. Fara Put Away":250,"2. SLA 48h":1250,"3. SLA 72h":107},"17/04/2026":{"2. SLA 48h":7130,"1. SLA 24h":15837,"3. SLA 72h":1166,"4. Peste 72h":430,"5. Fara Put Away":20},"18/04/2026":{"4. Peste 72h":523,"2. SLA 48h":1223,"1. SLA 24h":2009,"3. SLA 72h":155},"19/04/2026":{"1. SLA 24h":7434,"2. SLA 48h":2057,"3. SLA 72h":442},"20/04/2026":{"1. SLA 24h":12999,"2. SLA 48h":1324,"3. SLA 72h":404,"5. Fara Put Away":15},"21/04/2026":{"1. SLA 24h":27238,"2. SLA 48h":1096,"5. Fara Put Away":156},"22/04/2026":{"5. Fara Put Away":684,"1. SLA 24h":32434},"23/04/2026":{"1. SLA 24h":44}}};
+
+// ─── STATE ───────────────────────────────────────────────────────────────────
+let v1='both', v2='both', activeFilter='On Time';
+let currentDates=DATES, currentPivotAll=PIVOT_ALL, currentPivotOT=PIVOT_OT;
+
+// ─── HELPERS ─────────────────────────────────────────────────────────────────
+const fd=d=>{const p=d.split('/');return p[0]+' '+MO_FULL[+p[1]];};
+const fds=d=>{const p=d.split('/');return p[0]+' '+MO_S[+p[1]];};
+const dayT=(p,d)=>SLAS.reduce((s,k)=>s+(p[d]?.[k]||0),0);
+const slaT=(p,s)=>currentDates.reduce((a,d)=>a+(p[d]?.[s]||0),0);
+const grand=p=>SLAS.reduce((s,k)=>s+slaT(p,k),0);
+const gfp=f=>f==='All'?currentPivotAll:(currentPivotOT[f]||{});
+const tier=v=>v>=60?'high':v>=30?'mid':v>0?'low':'none';
+
+function calcPct(p,d,s){
+  const dt=dayT(p,d); if(!dt) return 0;
+  if(s==='2. SLA 48h') return Math.round(((p[d]?.['1. SLA 24h']||0)+(p[d]?.['2. SLA 48h']||0))/dt*100);
+  return Math.round((p[d]?.[s]||0)/dt*100);
+}
+function calcPctG(p,s){
+  const g=grand(p); if(!g) return 0;
+  if(s==='2. SLA 48h') return Math.round((slaT(p,'1. SLA 24h')+slaT(p,'2. SLA 48h'))/g*100);
+  return Math.round(slaT(p,s)/g*100);
+}
+
+// ─── KPI ─────────────────────────────────────────────────────────────────────
+function buildKPI(){
+  const g=grand(currentPivotAll);
+  const s24=slaT(currentPivotAll,'1. SLA 24h');
+  const p24=g?Math.round(s24/g*100):0;
+  const onT=slaT(currentPivotOT['On Time']||{},'1. SLA 24h')+slaT(currentPivotOT['On Time']||{},'2. SLA 48h')+slaT(currentPivotOT['On Time']||{},'3. SLA 72h')+slaT(currentPivotOT['On Time']||{},'4. Peste 72h')+slaT(currentPivotOT['On Time']||{},'5. Fara Put Away');
+  const late=slaT(currentPivotOT['Late']||{},'1. SLA 24h')+slaT(currentPivotOT['Late']||{},'2. SLA 48h')+slaT(currentPivotOT['Late']||{},'3. SLA 72h')+slaT(currentPivotOT['Late']||{},'4. Peste 72h')+slaT(currentPivotOT['Late']||{},'5. Fara Put Away');
+  const early=g-onT-late;
+  document.getElementById('kpiGrid').innerHTML=[
+    {l:'Total unități',v:g.toLocaleString('ro-RO'),s:currentDates[0].slice(0,5).replace('/','')+' – '+currentDates[currentDates.length-1].slice(0,5).replace('/','')+' Aprilie 2026',c:''},
+    {l:'On Time',v:Math.round(onT).toLocaleString('ro-RO'),s:g?Math.round(onT/g*100)+'% din total':'',c:'#0C447C'},
+    {l:'Late',v:Math.round(late).toLocaleString('ro-RO'),s:g?Math.round(late/g*100)+'% din total':'',c:'#791F1F'},
+    {l:'Early',v:Math.round(early).toLocaleString('ro-RO'),s:g?Math.round(early/g*100)+'% din total':'',c:'#27500A'},
+    {l:'SLA 24h global',v:p24+'%',s:s24.toLocaleString('ro-RO')+' unități',c:p24>=70?'#085041':p24>=50?'#633806':'#791F1F'},
+    {l:'Zile raportate',v:currentDates.length,s:'zile cu activitate',c:''},
+  ].map(i=>`<div class="kpi"><div class="kpi-label">${i.l}</div><div class="kpi-value"${i.c?` style="color:${i.c}"`:''}}>${i.v}</div><div class="kpi-sub">${i.s}</div></div>`).join('');
+}
+
+// ─── CHART ───────────────────────────────────────────────────────────────────
+let chartInst=null;
+function buildChart(){
+  document.getElementById('chartLegend').innerHTML=SLAS.map(s=>`<span class="leg"><span class="leg-dot" style="background:${CLR[s]}"></span>${s.replace(/^\d+\.\s*/,'')}</span>`).join('');
+  if(chartInst) chartInst.destroy();
+  chartInst=new Chart(document.getElementById('lineChart'),{type:'line',
+    data:{labels:currentDates.map(fds),datasets:SLAS.map((s,i)=>({
+      label:s,data:currentDates.map(d=>currentPivotAll[d]?.[s]||0),
+      borderColor:CLR[s],backgroundColor:CLR[s]+'20',fill:false,tension:.3,
+      pointRadius:currentDates.length>15?2:4,borderWidth:2,borderDash:i>=3?[5,3]:[]
+    }))},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{mode:'index',intersect:false,callbacks:{label:c=>c.dataset.label+': '+Math.round(c.parsed.y).toLocaleString('ro-RO')}}},
+      scales:{
+        x:{grid:{color:'rgba(128,128,128,.07)'},ticks:{font:{size:10},maxRotation:45,color:'#888780'}},
+        y:{grid:{color:'rgba(128,128,128,.07)'},ticks:{font:{size:10},color:'#888780',callback:v=>v>=1000?(v/1000).toFixed(0)+'k':v}}
+      }
+    }
+  });
+}
+
+// ─── TABLE ───────────────────────────────────────────────────────────────────
+function buildTable(cid,pivot,view){
+  const g=grand(pivot);
+  let h=`<table><thead><tr><th class="sticky">SLA / Ud Date</th>`;
+  currentDates.forEach(d=>h+=`<th>${fd(d)}</th>`);
+  h+=`<th class="tot">Total</th></tr></thead><tbody>`;
+
+  if(view==='both') h+=`<tr class="sec-row"><td class="sticky" colspan="${currentDates.length+2}">Unități (SUM Cantitate Scanata Wms)</td></tr>`;
+  if(view!=='pct'){
+    SLAS.forEach(s=>{
+      const rt=slaT(pivot,s);
+      h+=`<tr><td class="sticky"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${CLR[s]};margin-right:6px;vertical-align:middle"></span>${s}</td>`;
+      currentDates.forEach(d=>{const v=pivot[d]?.[s]||0;h+=`<td>${v>0?Math.round(v).toLocaleString('ro-RO'):'<span class="dash">—</span>'}</td>`;});
+      h+=`<td class="tot">${rt>0?Math.round(rt).toLocaleString('ro-RO'):'—'}</td></tr>`;
+    });
+    h+=`<tr class="grand"><td class="sticky">Grand Total</td>`;
+    currentDates.forEach(d=>{const dt=dayT(pivot,d);h+=`<td>${dt>0?Math.round(dt).toLocaleString('ro-RO'):'<span class="dash">—</span>'}</td>`;});
+    h+=`<td class="tot">${Math.round(g).toLocaleString('ro-RO')}</td></tr>`;
+  }
+
+  if(view==='both') h+=`<tr class="sec-row"><td class="sticky" colspan="${currentDates.length+2}">Procente (% din ziua respectivă)</td></tr>`;
+  if(view!=='units'){
+    SLAS.forEach(s=>{
+      const gp=calcPctG(pivot,s),t=tier(gp);
+      const isCumul=s==='2. SLA 48h';
+      h+=`<tr><td class="sticky"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${CLR[s]};margin-right:6px;vertical-align:middle"></span>${s}${isCumul?'<span class="cumul-tag">cumulativ (24h+48h)</span>':''}</td>`;
+      currentDates.forEach(d=>{
+        const dt=dayT(pivot,d);
+        if(!dt){h+=`<td><span class="dash">—</span></td>`;return;}
+        const p=calcPct(pivot,d,s),t2=tier(p);
+        h+=`<td style="background:${PT[t2].bg};color:${PT[t2].txt};font-weight:${p>=60?'600':'400'}">${p>0?p+'%':'<span class="dash">—</span>'}</td>`;
+      });
+      h+=`<td class="tot" style="background:${PT[t].bg};color:${PT[t].txt};font-weight:600">${gp>0?gp+'%':'—'}</td></tr>`;
+    });
+    h+=`<tr class="grand"><td class="sticky">Grand Total</td>`;
+    currentDates.forEach(d=>{const dt=dayT(pivot,d);h+=`<td style="color:var(--text3)">${dt>0?'100%':'<span class="dash">—</span>'}</td>`;});
+    h+=`<td class="tot" style="color:var(--text3)">${g>0?'100%':'—'}</td></tr>`;
+  }
+  h+=`</tbody></table>`;
+  document.getElementById(cid).innerHTML=h;
+}
+
+// ─── CONTROLS ────────────────────────────────────────────────────────────────
+function setV(n,view){
+  const pre=n===1?'p1':'p2';
+  ['Both','Units','Pct'].forEach(x=>document.getElementById(pre+x).classList.remove('on'));
+  document.getElementById(pre+(view==='both'?'Both':view==='units'?'Units':'Pct')).classList.add('on');
+  if(n===1){v1=view;buildTable('pivot1',currentPivotAll,v1);}
+  else{v2=view;buildTable('pivot2',gfp(activeFilter),v2);}
+}
+
+function setFilter(f,btnId,badgeCls){
+  activeFilter=f;
+  ['fOT','fLT','fER','fAL'].forEach(id=>document.getElementById(id).classList.remove('on'));
+  document.getElementById(btnId).classList.add('on');
+  const tot=Math.round(FILTER_TOTS[f]||grand(gfp(f)));
+  const badge=document.getElementById('filterBadge');
+  badge.textContent=f+' — '+tot.toLocaleString('ro-RO')+' un.';
+  badge.className='badge '+(badgeCls||'b-al');
+  buildTable('pivot2',gfp(f),v2);
+}
+
+// ─── CSV FROM GOOGLE DRIVE ────────────────────────────────────────────────────
+function loadFromDrive(){
+  const raw=document.getElementById('csvUrl').value.trim();
+  if(!raw){setStatus('Introdu un URL valid.','err');return;}
+
+  let fileId='';
+  const m1=raw.match(/\/d\/([a-zA-Z0-9_-]+)/);
+  const m2=raw.match(/id=([a-zA-Z0-9_-]+)/);
+  if(m1) fileId=m1[1];
+  else if(m2) fileId=m2[1];
+  else{setStatus('URL invalid. Format așteptat: /file/d/FILE_ID/view','err');return;}
+
+  const exportUrl=`https://drive.google.com/uc?export=download&id=${fileId}`;
+  setStatus('Se încarcă...','');
+
+  fetch(exportUrl)
+    .then(r=>{if(!r.ok) throw new Error('HTTP '+r.status);return r.text();})
+    .then(txt=>{
+      parseAndRebuild(txt);
+      setStatus('CSV încărcat cu succes!','ok');
+    })
+    .catch(e=>{
+      setStatus('Eroare: '+e.message+'. Verifică că fișierul e public (Anyone with link).','err');
+    });
+}
+
+function setStatus(msg,cls){
+  const el=document.getElementById('csvStatus');
+  el.textContent=msg;
+  el.className='status '+(cls||'');
+}
+
+function parseAndRebuild(txt){
+  txt=txt.replace(/\r/g,'');
+  const lines=txt.trim().split('\n').filter(l=>l.trim());
+  if(lines.length<2) return;
+
+  const detectSep=s=>{const l=s.split('\n')[0];const c={',':(l.match(/,/g)||[]).length,';':(l.match(/;/g)||[]).length,'\t':(l.match(/\t/g)||[]).length};return Object.entries(c).sort((a,b)=>b[1]-a[1])[0][0];};
+  const sep=detectSep(txt);
+  const hdrs=lines[0].split(sep).map(h=>h.trim().replace(/^["'\uFEFF]+|["']+$/g,''));
+
+  const iDate=hdrs.findIndex(h=>/ud.?date/i.test(h));
+  const iSLA=hdrs.findIndex(h=>/sla.start.ud$/i.test(h));
+  const iQty=hdrs.findIndex(h=>/cantitate.scanata.wms/i.test(h));
+  const iOT=hdrs.findIndex(h=>/on.time/i.test(h));
+
+  if(iDate<0||iSLA<0||iQty<0){setStatus('Coloane lipsă: Ud Date, SLA Start UD sau Cantitate Scanata Wms','err');return;}
+
+  const pivAll={}, pivOT={}, dateSet=new Set(), slaSet=new Set();
+  lines.slice(1).forEach(line=>{
+    const cols=line.split(sep).map(c=>c.trim().replace(/^["']|["']$/g,'').replace(/,(?=\d)/g,''));
+    if(cols.length<=Math.max(iDate,iSLA,iQty)) return;
+    const rawD=cols[iDate]||''; const sla=cols[iSLA]||''; const ot=cols[iOT]||'';
+    const m=rawD.match(/(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})/);
+    if(!m||!sla) return;
+    const d=m[1].padStart(2,'0')+'/'+m[2].padStart(2,'0')+'/'+m[3];
+    const q=parseFloat((cols[iQty]||'0').replace(/\s/g,'').replace(',','.'))||0;
+    dateSet.add(d); slaSet.add(sla);
+    if(!pivAll[d]) pivAll[d]={};
+    pivAll[d][sla]=(pivAll[d][sla]||0)+q;
+    if(ot){
+      if(!pivOT[ot]) pivOT[ot]={};
+      if(!pivOT[ot][d]) pivOT[ot][d]={};
+      pivOT[ot][d][sla]=(pivOT[ot][d][sla]||0)+q;
+    }
+  });
+
+  const parseD=s=>{try{const p=s.split('/');return new Date(+p[2],+p[1]-1,+p[0]);}catch{return new Date(0);}};
+  currentDates=Array.from(dateSet).sort((a,b)=>parseD(a)-parseD(b));
+  currentPivotAll=pivAll;
+  currentPivotOT=pivOT;
+
+  const first=currentDates[0],last=currentDates[currentDates.length-1];
+  document.getElementById('lastUpdate').textContent=`Date: ${fd(first)} – ${fd(last)}`;
+  rebuildAll();
+}
+
+function rebuildAll(){
+  buildKPI();
+  buildChart();
+  buildLegends();
+  buildTable('pivot1',currentPivotAll,v1);
+  buildTable('pivot2',gfp(activeFilter),v2);
+}
+
+function buildLegends(){
+  const html=SLAS.map(s=>`<span class="leg"><span class="leg-dot" style="background:${CLR[s]}"></span>${s}</span>`).join('');
+  document.getElementById('leg1').innerHTML=html;
+  document.getElementById('leg2').innerHTML=html;
+}
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+buildKPI();
+buildChart();
+buildLegends();
+buildTable('pivot1',currentPivotAll,v1);
+buildTable('pivot2',gfp('On Time'),v2);
+</script>
+
+</body>
+</html>
